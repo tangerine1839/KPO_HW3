@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: kpo_user
+      POSTGRES_PASSWORD: kpo_password
+      POSTGRES_DB: kpo_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpo_user -d kpo_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  filestorage:
+    build:
+      context: .
+      dockerfile: FileStorageService/Dockerfile
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=kpo_storage;Username=kpo_user;Password=kpo_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8081:8080"
+
+  fileanalysis:
+    build:
+      context: .
+      dockerfile: FileAnalysisService/Dockerfile
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=kpo_analysis;Username=kpo_user;Password=kpo_password
+      - Services__FileStorageUrl=http://filestorage:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      filestorage:
+        condition: service_started
+    ports:
+      - "8082:8080"
+
+  apigateway:
+    build:
+      context: .
+      dockerfile: ApiGateway/Dockerfile
+    environment:
+      - Services__FileStorage=http://filestorage:8080
+      - Services__FileAnalysis=http://fileanalysis:8080
+    depends_on:
+      filestorage:
+        condition: service_started
+      fileanalysis:
+        condition: service_started
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
