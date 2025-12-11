@@ -15,12 +15,32 @@ public sealed class WorksService : IWorksService
         _analysisClient = analysisClient;
     }
 
-    public async Task<SubmitWorkResponse> SubmitAsync(StoreFileRequest request, CancellationToken cancellationToken)
+    public async Task<SubmitWorkResponse> SubmitAsync(
+        StoreFileRequest request,
+        CancellationToken cancellationToken)
     {
-        var saved = await _storageClient.SaveAsync(request, cancellationToken);
-        await _analysisClient.TriggerAnalysisAsync(saved.WorkId, cancellationToken);
+        SubmitWorkResponse saved;
+        try
+        {
+            saved = await _storageClient.SaveAsync(request, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            throw new Exception("Failed to save work in FileStorageService", ex);
+        }
+
+        try
+        {
+            await _analysisClient.TriggerAnalysisAsync(saved.WorkId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to trigger analysis for work {saved.WorkId}: {ex.Message}");
+        }
+
         return saved;
     }
+
 
     public async Task<FileDownloadDto?> GetFileAsync(Guid id, CancellationToken cancellationToken)
     {
